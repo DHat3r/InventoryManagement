@@ -37,6 +37,20 @@ public class KardexPermissionsTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Anonimo_PostMovement_ReturnsUnauthorized()
+    {
+        // Arrange: un tipo fuera del enum no debe llegar a la validación sin sesión
+        using var anonimo = Factory.CreateClient();
+        var movimiento = new { type = 99, quantity = 1 };
+
+        // Act
+        var response = await anonimo.PostAsJsonAsync("/api/products/1/movements", movimiento);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Inventario_GetKardexSummary_ReturnsForbidden()
     {
         // Arrange

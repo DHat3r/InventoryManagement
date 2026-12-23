@@ -127,7 +127,7 @@ public static class KardexEndpoints
                 throw;
             }
         })
-        // .RequireAuthorization("RequireCompradorOrInventarioOrAdmin") // Manejado dentro del endpoint según tipo
+        .RequireAuthorization("RequireCompradorOrInventarioOrAdmin") // Además, cada tipo de movimiento restringe el rol arriba
         .WithName("CreateStockMovement")
         .WithOpenApi();
 
