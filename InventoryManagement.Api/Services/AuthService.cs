@@ -131,14 +131,15 @@ public class AuthService : IAuthService
             .Include(rt => rt.User)
             .FirstOrDefaultAsync(rt => rt.TokenHash == tokenHash, ct);
 
-        if (storedToken is null || !storedToken.IsActive || storedToken.User is null || !storedToken.User.IsActive)
+        if (storedToken is null || storedToken.User is null)
         {
-            _logger.LogWarning("🔄 Refresh token inválido, expirado o revocado");
+            _logger.LogWarning("🔄 Refresh token desconocido");
             return null;
         }
 
-        // Verificar reuso (rotación): si ya fue reemplazado, revocar toda la cadena
-        if (storedToken.ReplacedByTokenHash != null)
+        // Reuso: se presenta un token que ya se canjeó por otro. Va antes de revisar si está activo,
+        // porque un token rotado está revocado. El logout no deja reemplazo y no cae aquí.
+        if (storedToken.RevokedAt != null && storedToken.ReplacedByTokenHash != null)
         {
             _logger.LogWarning("🚨 Posible robo de refresh token detectado para usuario: {UserId}", storedToken.UserId);
             
@@ -155,6 +156,12 @@ public class AuthService : IAuthService
             return null;
         }
 
+        if (!storedToken.IsActive || !storedToken.User.IsActive)
+        {
+            _logger.LogWarning("🔄 Refresh token expirado, revocado o de un usuario inactivo");
+            return null;
+        }
+
         // Rotación: revocar token actual y crear uno nuevo
         storedToken.RevokedAt = DateTime.UtcNow;
 
@@ -162,12 +169,14 @@ public class AuthService : IAuthService
         var newRefreshToken = GenerateRefreshToken();
         var newRefreshTokenHash = HashToken(newRefreshToken);
 
+        // El reemplazo se anota en el token viejo: el nuevo todavía no tiene sucesor.
+        storedToken.ReplacedByTokenHash = newRefreshTokenHash;
+
         var newRt = new RefreshToken
         {
             UserId = storedToken.UserId,
             TokenHash = newRefreshTokenHash,
             ExpiresAt = DateTime.UtcNow.AddDays(_refreshTokenDays),
-            ReplacedByTokenHash = newRefreshTokenHash,
             CreatedAt = DateTime.UtcNow
         };
         _db.RefreshTokens.Add(newRt);
