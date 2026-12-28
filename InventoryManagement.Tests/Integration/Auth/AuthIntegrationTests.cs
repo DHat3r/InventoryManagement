@@ -95,4 +95,43 @@ public class AuthIntegrationTests : IntegrationTestBase
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
+
+    private async Task<string> LoginRefreshTokenAsync()
+    {
+        var response = await Client.PostAsJsonAsync("/api/auth/login", new LoginDto("admin", "Admin123!"));
+        var result = await response.Content.ReadFromJsonAsync<ApiResponse<LoginResponseDto>>(JsonOptions);
+        return result!.Data!.RefreshToken;
+    }
+
+    private Task<HttpResponseMessage> RefreshAsync(string token)
+        => Client.PostAsJsonAsync("/api/auth/refresh", new RefreshTokenDto(token));
+
+    private async Task<string> RotatedTokenAsync(string token)
+    {
+        var response = await RefreshAsync(token);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<ApiResponse<RefreshResponseDto>>(JsonOptions);
+        return result!.Data!.RefreshToken;
+    }
+
+    [Fact]
+    public async Task RefreshToken_CanBeRotatedSeveralTimes()
+    {
+        var token = await LoginRefreshTokenAsync();
+
+        for (var i = 0; i < 3; i++)
+            token = await RotatedTokenAsync(token);
+    }
+
+    [Fact]
+    public async Task RefreshToken_Reused_RevokesTheWholeSession()
+    {
+        var first = await LoginRefreshTokenAsync();
+        var second = await RotatedTokenAsync(first);
+
+        var reuse = await RefreshAsync(first);
+
+        reuse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await RefreshAsync(second)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
 }

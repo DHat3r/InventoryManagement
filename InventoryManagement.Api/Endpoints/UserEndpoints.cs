@@ -100,15 +100,23 @@ public static class UserEndpoints
         .WithOpenApi();
 
         // PUT update user
-        users.MapPut("/{id:int}", async (int id, UpdateUserDto dto, IValidator<UpdateUserDto> validator, InventoryDbContext db) =>
+        users.MapPut("/{id:int}", async (int id, UpdateUserDto dto, IValidator<UpdateUserDto> validator, InventoryDbContext db, ICurrentUserService currentUser) =>
         {
+            // Sin el id, el validador compara el nombre y el RUT del usuario consigo mismo.
+            if (validator is UpdateUserValidator uuv) uuv.SetUserId(id);
             var validation = await validator.ValidateAsync(dto);
             if (!validation.IsValid) return ValidationProblem(validation);
 
             var user = await db.Users.FindAsync(id);
             if (user is null) throw new NotFoundException("User", id);
 
+            // Evita que un administrador se deje fuera y el sistema quede sin ninguno.
+            if (id == currentUser.UserId && (dto.Role != user.Role || !dto.IsActive))
+                throw new BusinessRuleException("No puedes cambiar tu propio rol ni desactivarte");
+
+            var fullName = user.FullName;
             dto.Adapt(user);
+            if (string.IsNullOrWhiteSpace(dto.FullName)) user.FullName = fullName;
             user.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
 
@@ -119,8 +127,11 @@ public static class UserEndpoints
         .WithOpenApi();
 
         // DELETE (soft delete) user
-        users.MapDelete("/{id:int}", async (int id, InventoryDbContext db) =>
+        users.MapDelete("/{id:int}", async (int id, InventoryDbContext db, ICurrentUserService currentUser) =>
         {
+            if (id == currentUser.UserId)
+                throw new BusinessRuleException("No puedes desactivar tu propia cuenta");
+
             var user = await db.Users.FindAsync(id);
             if (user is null) throw new NotFoundException("User", id);
 
