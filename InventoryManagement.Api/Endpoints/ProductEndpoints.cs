@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using FluentValidation;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
@@ -365,6 +366,13 @@ public static class ProductEndpoints
         var sorts = sortBy.Split(',', StringSplitOptions.RemoveEmptyEntries);
         IOrderedQueryable<Product>? ordered = null;
 
+        // Unidades que faltan para el mínimo. Lo que no hay que reponer vale -1: queda al final y empatado,
+        // para que lo ordene el campo siguiente.
+        Expression<Func<Product, int>> shortage = p =>
+            p.Lifecycle == ProductLifecycle.Activo && p.StockQuantity <= p.MinStockLevel
+                ? p.MinStockLevel - p.StockQuantity
+                : -1;
+
         foreach (var sort in sorts)
         {
             var parts = sort.Split(':', StringSplitOptions.RemoveEmptyEntries);
@@ -379,6 +387,8 @@ public static class ProductEndpoints
                 ("price", false, true) => query.OrderBy(p => p.Price),
                 ("stock", true, true) => query.OrderByDescending(p => p.StockQuantity),
                 ("stock", false, true) => query.OrderBy(p => p.StockQuantity),
+                ("shortage", true, true) => query.OrderByDescending(shortage),
+                ("shortage", false, true) => query.OrderBy(shortage),
                 ("createdat", true, true) => query.OrderByDescending(p => p.CreatedAt),
                 ("createdat", false, true) => query.OrderBy(p => p.CreatedAt),
                 ("updatedat", true, true) => query.OrderByDescending(p => p.UpdatedAt),
@@ -389,6 +399,8 @@ public static class ProductEndpoints
                 ("price", false, false) => ordered!.ThenBy(p => p.Price),
                 ("stock", true, false) => ordered!.ThenByDescending(p => p.StockQuantity),
                 ("stock", false, false) => ordered!.ThenBy(p => p.StockQuantity),
+                ("shortage", true, false) => ordered!.ThenByDescending(shortage),
+                ("shortage", false, false) => ordered!.ThenBy(shortage),
                 ("createdat", true, false) => ordered!.ThenByDescending(p => p.CreatedAt),
                 ("createdat", false, false) => ordered!.ThenBy(p => p.CreatedAt),
                 ("updatedat", true, false) => ordered!.ThenByDescending(p => p.UpdatedAt),

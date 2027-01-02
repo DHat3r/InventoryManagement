@@ -7,6 +7,7 @@ import Barcode from '../components/Barcode'
 import Pagination from '../components/Pagination'
 import ProductStatusBadge from '../components/ProductStatusBadge'
 import { formatMoney } from '../utils/format'
+import { stockLevel } from '../utils/stock'
 
 const PAGE_SIZE = 20
 const SEARCH_DEBOUNCE_MS = 300
@@ -138,17 +139,14 @@ function ProductTag({
   canSeeSalePrice: boolean
   canEditCatalog: boolean
 }) {
-  const level = product.isOutOfStock ? 'tag-empty' : product.isLowStock ? 'tag-low' : ''
+  // Un producto retirado o descontinuado no se repone: no se marca ni se dice cuánto falta.
+  const tracked = product.lifecycle === 'Activo'
+  const level = !tracked ? '' : product.isOutOfStock ? 'tag-empty' : product.isLowStock ? 'tag-low' : ''
   return (
     <li className={`tag ${level}`}>
       <p className="tag-category">{product.category.name}</p>
       <h2>{product.name}</h2>
-      <p className="tag-stock">
-        <strong>{product.stockQuantity.toLocaleString('es-CL')}</strong> en stock
-      </p>
-      {canSeeSalePrice && (
-        <p className="tag-price">{product.price === null ? 'Sin precio' : formatMoney(product.price)}</p>
-      )}
+      <StockGauge product={product} tracked={tracked} />
       <div>
         <ProductStatusBadge product={product} />
       </div>
@@ -157,6 +155,11 @@ function ProductTag({
           <Barcode value={product.sku} />
           <span>{product.sku}</span>
         </div>
+      )}
+      {canSeeSalePrice && (
+        <p className="tag-price">
+          {product.price === null ? 'Sin precio de venta' : `Precio de venta: ${formatMoney(product.price)}`}
+        </p>
       )}
       <div className="tag-actions">
         <Link to={`/productos/${product.id}/kardex`} aria-label={`Ver kardex de ${product.name}`}>
@@ -172,8 +175,39 @@ function ProductTag({
   )
 }
 
+function StockGauge({ product, tracked }: { product: ProductListItem; tracked: boolean }) {
+  const { missing, percent } = stockLevel(product)
+  const stock = product.stockQuantity.toLocaleString('es-CL')
+  const min = product.minStockLevel.toLocaleString('es-CL')
+
+  if (!tracked) {
+    return (
+      <p className="tag-stock">
+        <strong>{stock}</strong> en stock
+      </p>
+    )
+  }
+  return (
+    <div>
+      <p className="tag-stock">
+        <strong>{stock}</strong> {missing > 0 ? `de ${min}` : 'en stock'}
+      </p>
+      <div className="tag-gauge" aria-hidden="true">
+        <span style={{ width: `${percent}%` }} />
+      </div>
+      <p className="tag-missing">
+        {missing > 0 ? (
+          <strong>{missing === 1 ? 'Falta 1' : `Faltan ${missing.toLocaleString('es-CL')}`}</strong>
+        ) : (
+          `Mínimo ${min}`
+        )}
+      </p>
+    </div>
+  )
+}
+
 function buildUrl(page: number, search: string, lowStockOnly: boolean, outOfStockOnly: boolean): string {
-  let url = `/api/products?page=${page}&pageSize=${PAGE_SIZE}&sortBy=name`
+  let url = `/api/products?page=${page}&pageSize=${PAGE_SIZE}&sortBy=shortage:desc,name`
   if (search) {
     url += `&search=${encodeURIComponent(search)}`
   }

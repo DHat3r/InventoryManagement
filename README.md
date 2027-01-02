@@ -202,7 +202,7 @@ El panel queda en `http://localhost:5173`: productos como etiquetas con su códi
 
 El panel sigue el modo claro u oscuro del sistema. El código de barras es Code 39: un lector conectado al equipo escribe el SKU en el buscador. Si el SKU tiene caracteres que Code 39 no admite, como la ñ, se muestra solo el texto.
 
-![Productos como etiquetas colgantes; las amarillas están bajo su stock mínimo](docs/panel-productos.png)
+![Productos como etiquetas colgantes: primero los que están bajo su stock mínimo, con las unidades que faltan](docs/panel-productos.png)
 
 | Recepción de una compra | Pedido sin stock suficiente |
 |-----------|-----------------------|
@@ -217,12 +217,12 @@ cd InventoryManagement.Tests
 dotnet test
 ```
 
-Requiere Docker en ejecución. Hay 121 tests del backend:
+Requiere Docker en ejecución. Hay 123 tests del backend:
 
-- **15 unitarios** de los validadores (FluentValidation sobre EF Core InMemory).
-- **106 de integración** que levantan la API completa contra un PostgreSQL real en un contenedor (Testcontainers): auth, categorías, productos, movimientos de stock, permisos por rol, aprobación de productos, compras y pedidos de venta, incluido el paso por un RabbitMQ real.
+- **19 unitarios** de los validadores (FluentValidation sobre EF Core InMemory).
+- **104 de integración** que levantan la API completa contra un PostgreSQL real en un contenedor (Testcontainers): auth, categorías, productos, movimientos de stock, permisos por rol, aprobación de productos, compras y pedidos de venta, incluido el paso por un RabbitMQ real.
 
-El frontend tiene 3 tests del código de barras: `npm test` dentro de `frontend`.
+El frontend tiene 5 tests, del código de barras y del nivel de stock: `npm test` dentro de `frontend`.
 
 ### Integración continua
 
