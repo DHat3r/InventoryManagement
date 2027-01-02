@@ -19,6 +19,9 @@ public class InventoryDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<ProductChangeRequest> ProductChangeRequests => Set<ProductChangeRequest>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -186,6 +189,60 @@ public class InventoryDbContext : DbContext
                   .WithMany(u => u.RefreshTokens)
                   .HasForeignKey(e => e.UserId)
                   .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Supplier configuration (proveedores)
+        modelBuilder.Entity<Supplier>(entity =>
+        {
+            entity.ToTable("suppliers");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).HasMaxLength(200).IsRequired();
+            entity.Property(e => e.Rut).HasMaxLength(12).IsRequired();
+            entity.Property(e => e.Email).HasMaxLength(254);
+            entity.Property(e => e.Phone).HasMaxLength(30);
+            entity.Property(e => e.Address).HasMaxLength(300);
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+            entity.HasIndex(e => e.Rut).IsUnique();
+        });
+
+        // PurchaseOrder configuration (órdenes de compra)
+        modelBuilder.Entity<PurchaseOrder>(entity =>
+        {
+            entity.ToTable("purchase_orders");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Status).HasConversion<byte>().IsRequired();
+            entity.Property(e => e.Notes).HasMaxLength(500);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+            entity.HasIndex(e => e.Status);
+
+            entity.HasOne(e => e.Supplier)
+                  .WithMany()
+                  .HasForeignKey(e => e.SupplierId)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchaseOrderItem>(entity =>
+        {
+            entity.ToTable("purchase_order_items", t => t.HasCheckConstraint(
+                "CK_purchase_order_items_received_quantity",
+                "\"ReceivedQuantity\" >= 0 AND \"ReceivedQuantity\" <= \"Quantity\""));
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UnitCost).HasColumnType("decimal(18,2)");
+            entity.Property(e => e.ReceivedQuantity).HasDefaultValue(0);
+
+            entity.HasIndex(e => new { e.PurchaseOrderId, e.ProductId }).IsUnique();
+
+            entity.HasOne(e => e.PurchaseOrder)
+                  .WithMany(o => o.Items)
+                  .HasForeignKey(e => e.PurchaseOrderId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Product)
+                  .WithMany()
+                  .HasForeignKey(e => e.ProductId)
+                  .OnDelete(DeleteBehavior.Restrict);
         });
 
         // Seed data

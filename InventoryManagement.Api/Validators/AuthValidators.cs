@@ -1,4 +1,5 @@
 using FluentValidation;
+using InventoryManagement.Api.Common;
 using InventoryManagement.Api.DTOs;
 using InventoryManagement.Api.Models;
 using Microsoft.EntityFrameworkCore;
@@ -72,46 +73,14 @@ public class CreateUserValidator : AbstractValidator<CreateUserDto>
     private async Task<bool> RutUnique(string? rut, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(rut)) return true;
-        var normalized = NormalizeRut(rut);
+        var normalized = ChileanRut.Normalize(rut);
         return !await _db.Users.AnyAsync(u => u.Rut == normalized, ct);
     }
 
     private bool BeValidRut(string? rut)
     {
         if (string.IsNullOrEmpty(rut)) return true;
-        return ValidateChileanRut(rut);
-    }
-
-    private static string NormalizeRut(string rut)
-        => rut.Replace(".", "").Replace("-", "").ToUpper();
-
-    private static bool ValidateChileanRut(string rut)
-    {
-        var clean = NormalizeRut(rut);
-        if (clean.Length < 2) return false;
-
-        var body = clean[..^1];
-        var dv = clean[^1];
-
-        if (!long.TryParse(body, out _)) return false;
-        if (dv != 'K' && !char.IsDigit(dv)) return false;
-
-        // Algoritmo módulo 11
-        int sum = 0, multiplier = 2;
-        for (int i = body.Length - 1; i >= 0; i--)
-        {
-            sum += (body[i] - '0') * multiplier;
-            multiplier = multiplier == 7 ? 2 : multiplier + 1;
-        }
-        var remainder = sum % 11;
-        var expectedDv = remainder switch
-        {
-            0 => '0',
-            1 => 'K',
-            _ => char.Parse((11 - remainder).ToString())
-        };
-
-        return dv == expectedDv;
+        return ChileanRut.IsValid(rut);
     }
 }
 
@@ -167,7 +136,7 @@ public class UpdateUserValidator : AbstractValidator<UpdateUserDto>
     private async Task<bool> RutUnique(string? rut, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(rut)) return true;
-        var normalized = NormalizeRut(rut);
+        var normalized = ChileanRut.Normalize(rut);
         if (_userId == null) return !await _db.Users.AnyAsync(u => u.Rut == normalized, ct);
         return !await _db.Users.AnyAsync(u => u.Rut == normalized && u.Id != _userId.Value, ct);
     }
@@ -175,38 +144,7 @@ public class UpdateUserValidator : AbstractValidator<UpdateUserDto>
     private bool BeValidRut(string? rut)
     {
         if (string.IsNullOrEmpty(rut)) return true;
-        return ValidateChileanRut(rut);
-    }
-
-    private static string NormalizeRut(string rut)
-        => rut.Replace(".", "").Replace("-", "").ToUpper();
-
-    private static bool ValidateChileanRut(string rut)
-    {
-        var clean = NormalizeRut(rut);
-        if (clean.Length < 2) return false;
-
-        var body = clean[..^1];
-        var dv = clean[^1];
-
-        if (!long.TryParse(body, out _)) return false;
-        if (dv != 'K' && !char.IsDigit(dv)) return false;
-
-        int sum = 0, multiplier = 2;
-        for (int i = body.Length - 1; i >= 0; i--)
-        {
-            sum += (body[i] - '0') * multiplier;
-            multiplier = multiplier == 7 ? 2 : multiplier + 1;
-        }
-        var remainder = sum % 11;
-        var expectedDv = remainder switch
-        {
-            0 => '0',
-            1 => 'K',
-            _ => char.Parse((11 - remainder).ToString())
-        };
-
-        return dv == expectedDv;
+        return ChileanRut.IsValid(rut);
     }
 }
 

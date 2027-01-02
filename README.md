@@ -11,6 +11,7 @@
 - **Catálogo:** categorías jerárquicas (con vista de árbol) y productos, con búsqueda, filtros por precio y fecha, orden por varios campos y paginación.
 - **Aprobación de productos:** Inventario propone altas, ediciones y retiros; Admin aprueba; el precio lo define Admin.
 - **Stock y kardex:** entradas, salidas y ajustes; historial de movimientos por producto y resumen valorizado. No permite una salida mayor al stock disponible. Las salidas se bloquean para productos no aprobados o retirados.
+- **Compras:** proveedores y órdenes de compra con recepción total o parcial; cada recepción entra al kardex con el costo de la orden.
 - **Alertas:** listado de productos bajo su stock mínimo.
 - **Autenticación:** JWT con refresh tokens que rotan en cada uso y se pueden revocar (logout, cambio de contraseña).
 - **Roles y permisos:** 4 roles de negocio; cada endpoint exige el rol que corresponde.
@@ -35,6 +36,8 @@ Se separan dos tipos de dinero: el **valor de ingreso** (costo de compra), que I
 | Eliminar categorías | ✅ | — | — | — |
 | Registrar entradas | ✅ | ✅ | — | ✅ |
 | Registrar salidas y ajustes | ✅ | ✅ | — | — |
+| Crear proveedores, y crear, enviar, recibir y cancelar órdenes de compra | ✅ | ✅ | — | ✅ |
+| Desactivar proveedores | ✅ | — | — | — |
 | Ver kardex (historial con costo unitario) | ✅ | ✅ | ✅ | — |
 | Ver kardex valorizado (resumen) | ✅ | — | ✅ | — |
 | Administrar usuarios | ✅ | — | — | — |
@@ -80,6 +83,8 @@ Mientras Inventario espera la aprobación de un retiro, el producto se muestra *
 | Kardex | `POST /api/products/{id}/movements` · `GET /{id}/kardex` · `GET /{id}/kardex/summary` |
 | Aprobación | `POST /{id}/approve` · `reject` · `withdraw` · `reactivate` |
 | Solicitudes | `GET /api/product-change-requests` · `POST /api/product-change-requests/{id}/approve` · `/reject` (solo Admin) |
+| Proveedores | CRUD en `/api/suppliers` |
+| Órdenes de compra | `GET` · `POST /api/purchase-orders` · `PUT /{id}` · `POST /{id}/send` · `receive` · `cancel` |
 | Usuarios | CRUD en `/api/users` (solo Admin) |
 | Salud | `GET /health` · `/health/ready` · `/health/live` |
 
