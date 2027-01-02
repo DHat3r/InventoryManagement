@@ -15,7 +15,7 @@
 - **Pedidos de venta:** borrador, confirmación, despacho y cancelación. El stock se descuenta en segundo plano mediante un evento (patrón outbox): todo el pedido o nada. El precio queda congelado en el pedido.
 - **Eventos:** funcionan dentro de la API por defecto, o a través de RabbitMQ con reintentos y cola de mensajes fallidos.
 - **Alertas:** listado de productos bajo su stock mínimo.
-- **Autenticación:** JWT con refresh tokens que rotan en cada uso y se pueden revocar (logout, cambio de contraseña).
+- **Autenticación:** JWT con refresh tokens que rotan en cada uso y se pueden revocar (logout, cambio de contraseña). Cinco intentos fallidos bloquean la cuenta 15 minutos.
 - **Roles y permisos:** 4 roles de negocio; cada endpoint exige el rol que corresponde.
 - **Auditoría:** cada registro guarda quién lo creó y quién lo modificó; cada movimiento, quién lo registró.
 - **Usuarios:** administración de usuarios con validación de RUT chileno.
@@ -217,10 +217,10 @@ cd InventoryManagement.Tests
 dotnet test
 ```
 
-Requiere Docker en ejecución. Hay 123 tests del backend:
+Requiere Docker en ejecución. Hay 128 tests del backend:
 
-- **19 unitarios** de los validadores (FluentValidation sobre EF Core InMemory).
-- **104 de integración** que levantan la API completa contra un PostgreSQL real en un contenedor (Testcontainers): auth, categorías, productos, movimientos de stock, permisos por rol, aprobación de productos, compras y pedidos de venta, incluido el paso por un RabbitMQ real.
+- **16 unitarios** de los validadores (FluentValidation sobre EF Core InMemory).
+- **112 de integración** que levantan la API completa contra un PostgreSQL real en un contenedor (Testcontainers): auth, categorías, productos, movimientos de stock, permisos por rol, aprobación de productos, compras y pedidos de venta, incluido el paso por un RabbitMQ real.
 
 El frontend tiene 5 tests, del código de barras y del nivel de stock: `npm test` dentro de `frontend`.
 
@@ -261,7 +261,7 @@ En desarrollo, PostgreSQL corre en Docker y la API con `dotnet run`; con `docker
 
 - **Minimal APIs y no controladores:** menos código repetitivo y es el estilo moderno de .NET. Para que no crezca todo en `Program.cs`, cada módulo vive en `Endpoints/` (`CategoryEndpoints`, `ProductEndpoints`, `KardexEndpoints`, `AuthEndpoints`, `UserEndpoints`) como un método de extensión `app.MapXxxEndpoints()`; `Program.cs` queda solo con la configuración.
 - **JWT propio y no ASP.NET Identity:** el modelo de usuario necesita RUT y roles de negocio propios, e Identity trae muchas tablas y flujos que no se usan. Hacerlo a mano también deja claro cómo funciona cada paso.
-- **Refresh tokens guardados como hash (SHA-256):** si alguien leyera la base de datos, no podría usar los tokens. Cada refresh invalida el token anterior.
+- **Refresh tokens guardados como hash (SHA-256):** si alguien leyera la base de datos, no podría usar los tokens. Cada refresh invalida el token anterior, y de varias renovaciones simultáneas con el mismo token solo pasa una. En la web, un candado entre pestañas evita que compitan entre sí.
 - **Testcontainers y no InMemory para integración:** InMemory no se comporta como PostgreSQL (transacciones, índices únicos, claves foráneas). Probar contra la base real evita falsos positivos.
 - **Cantidad siempre positiva en los movimientos:** el tipo (entrada, salida, ajuste) define el signo, como en contabilidad. Así los reportes no dependen de interpretar números negativos.
 - **DTOs separados de las entidades:** la API no expone el modelo de la base, y cambiarlo no rompe a los clientes.

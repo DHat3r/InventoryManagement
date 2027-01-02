@@ -41,6 +41,7 @@ export function setOnSessionExpired(callback: () => void): void {
 }
 
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const usedToken = getSession()?.accessToken
   const response = await send(path, options)
   const isAuthRoute = path.startsWith('/api/auth/')
 
@@ -48,7 +49,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     return readResult<T>(response)
   }
 
-  const refreshed = await refreshTokens()
+  const refreshed = await refreshTokens(usedToken)
   if (!refreshed) {
     clearSession()
     onSessionExpired?.()
@@ -75,19 +76,29 @@ function send(path: string, options: RequestOptions): Promise<Response> {
   })
 }
 
-function refreshTokens(): Promise<boolean> {
+function refreshTokens(usedToken: string | undefined): Promise<boolean> {
   if (!refreshing) {
-    refreshing = doRefresh().finally(() => {
+    refreshing = withTabLock(() => doRefresh(usedToken)).finally(() => {
       refreshing = null
     })
   }
   return refreshing
 }
 
-async function doRefresh(): Promise<boolean> {
+// Las pestañas comparten la sesión pero no la memoria: el candado hace que renueve una a la vez.
+// Fuera de HTTPS o localhost el navegador no lo ofrece, y se renueva sin él.
+function withTabLock(refresh: () => Promise<boolean>): Promise<boolean> {
+  return navigator.locks ? navigator.locks.request('im.refresh', refresh) : refresh()
+}
+
+async function doRefresh(usedToken: string | undefined): Promise<boolean> {
   const session = getSession()
   if (!session) {
     return false
+  }
+  // Otra pestaña renovó mientras esta esperaba: ya hay un token nuevo que usar.
+  if (session.accessToken !== usedToken) {
+    return true
   }
 
   const response = await fetch('/api/auth/refresh', {
