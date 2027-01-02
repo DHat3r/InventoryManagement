@@ -48,3 +48,19 @@
 
 **Qué sigue**
 - El Comprador puede crear órdenes de compra, pero no ve productos, así que no puede agregar líneas. Falta decidir si se le muestra el nombre y el SKU.
+
+## 01-01-2027: bloqueo por intentos y renovación de sesión
+
+**Qué se corrigió**
+- Con un bloqueo ya vencido, un solo error volvía a bloquear la cuenta.
+- Los intentos durante el bloqueo lo alargaban, así que cualquiera podía dejar a alguien fuera.
+- Los intentos simultáneos no se contaban todos.
+- Varias renovaciones simultáneas con el mismo token entregaban varias sesiones (5 de 8 en la prueba).
+- El login respondía más rápido si el usuario no existía, lo que revelaba qué cuentas hay.
+
+**Decisiones**
+- El contador y la rotación se hacen con un `UPDATE` condicionado: la base decide, sin bloquear filas a mano.
+- Las pestañas se turnan para renovar. Sin eso, la que pierde cerraría la sesión de ambas.
+
+**Límite conocido**
+- El candado entre pestañas necesita HTTPS o `localhost`.

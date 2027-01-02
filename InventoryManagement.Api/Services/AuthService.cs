@@ -30,6 +30,14 @@ public interface IAuthService
 
 public class AuthService : IAuthService
 {
+    private const int MaxFailedAttempts = 5;
+    private const int LockMinutes = 15;
+
+    // Hash de una clave al azar. Se verifica contra él cuando el usuario no existe, para que la
+    // respuesta tarde lo mismo y no revele qué nombres de usuario hay.
+    private static readonly string DummyHash =
+        BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString(), workFactor: 12);
+
     private readonly InventoryDbContext _db;
     private readonly IConfiguration _config;
     private readonly IHttpContextAccessor _httpContextAccessor;
@@ -65,26 +73,20 @@ public class AuthService : IAuthService
         var user = await _db.Users
             .FirstOrDefaultAsync(u => u.UserName == dto.UserName && u.IsActive, ct);
 
-        if (user is null || !VerifyPassword(dto.Password, user.PasswordHash))
+        var passwordIsValid = VerifyPassword(dto.Password, user?.PasswordHash ?? DummyHash);
+        if (user is null) return null;
+
+        // Va antes de contar el intento: si los fallos durante el bloqueo lo alargaran, cualquiera
+        // podría dejar a alguien fuera indefinidamente.
+        if (user.LockedUntil > DateTime.UtcNow)
         {
-            // Incrementar intentos fallidos (si existe usuario)
-            if (user is not null)
-            {
-                user.FailedLoginAttempts++;
-                if (user.FailedLoginAttempts >= 5)
-                {
-                    user.LockedUntil = DateTime.UtcNow.AddMinutes(15);
-                    _logger.LogWarning("🔒 Usuario bloqueado por 5 intentos fallidos: {UserName}", user.UserName);
-                }
-                await _db.SaveChangesAsync(ct);
-            }
+            _logger.LogWarning("🔒 Intento de login en cuenta bloqueada: {UserName}", user.UserName);
             return null;
         }
 
-        // Verificar si está bloqueado
-        if (user.LockedUntil.HasValue && user.LockedUntil > DateTime.UtcNow)
+        if (!passwordIsValid)
         {
-            _logger.LogWarning("🔒 Intento de login en cuenta bloqueada: {UserName}", user.UserName);
+            await RegisterFailedAttemptAsync(user, ct);
             return null;
         }
 
@@ -121,6 +123,26 @@ public class AuthService : IAuthService
                 user.CreatedAt, user.LastLoginAt
             )
         );
+    }
+
+    /// <summary>
+    /// Cuenta el intento en una sola sentencia, para que varios a la vez no se pisen entre sí.
+    /// Un bloqueo ya vencido reinicia la cuenta: si no, un solo error volvería a bloquear.
+    /// </summary>
+    private async Task RegisterFailedAttemptAsync(User user, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        DateTime? lockedUntil = now.AddMinutes(LockMinutes);
+
+        await _db.Users
+            .Where(u => u.Id == user.Id && (u.LockedUntil == null || u.LockedUntil <= now))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.FailedLoginAttempts, u => u.LockedUntil == null ? u.FailedLoginAttempts + 1 : 1)
+                .SetProperty(u => u.LockedUntil, u =>
+                    u.LockedUntil == null && u.FailedLoginAttempts + 1 >= MaxFailedAttempts ? lockedUntil : null), ct);
+
+        if (await _db.Users.AnyAsync(u => u.Id == user.Id && u.LockedUntil > now, ct))
+            _logger.LogWarning("🔒 Usuario bloqueado por {Max} intentos fallidos: {UserName}", MaxFailedAttempts, user.UserName);
     }
 
     public async Task<RefreshResponseDto?> RefreshAsync(string refreshToken, CancellationToken ct = default)
@@ -163,14 +185,25 @@ public class AuthService : IAuthService
         }
 
         // Rotación: revocar token actual y crear uno nuevo
-        storedToken.RevokedAt = DateTime.UtcNow;
-
         var newAccessToken = GenerateAccessToken(storedToken.User);
         var newRefreshToken = GenerateRefreshToken();
         var newRefreshTokenHash = HashToken(newRefreshToken);
 
-        // El reemplazo se anota en el token viejo: el nuevo todavía no tiene sucesor.
-        storedToken.ReplacedByTokenHash = newRefreshTokenHash;
+        // La transacción evita que un fallo a medias revoque el token viejo sin guardar el nuevo.
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+
+        // El reemplazo se anota en el token viejo: el nuevo todavía no tiene sucesor. La condición
+        // sobre RevokedAt deja pasar solo a una de varias renovaciones simultáneas.
+        var rotated = await _db.RefreshTokens
+            .Where(rt => rt.Id == storedToken.Id && rt.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(rt => rt.RevokedAt, DateTime.UtcNow)
+                .SetProperty(rt => rt.ReplacedByTokenHash, newRefreshTokenHash), ct);
+        if (rotated == 0)
+        {
+            _logger.LogWarning("🔄 Renovación simultánea rechazada para usuario: {UserId}", storedToken.UserId);
+            return null;
+        }
 
         var newRt = new RefreshToken
         {
@@ -182,6 +215,7 @@ public class AuthService : IAuthService
         _db.RefreshTokens.Add(newRt);
 
         await _db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         _logger.LogInformation("🔄 Refresh token rotado para usuario: {UserId}", storedToken.UserId);
 
