@@ -219,8 +219,8 @@ dotnet test
 
 Requiere Docker en ejecución. Hay 128 tests del backend:
 
-- **19 unitarios** de los validadores (FluentValidation sobre EF Core InMemory).
-- **109 de integración** que levantan la API completa contra un PostgreSQL real en un contenedor (Testcontainers): auth, categorías, productos, movimientos de stock, permisos por rol, aprobación de productos, compras y pedidos de venta, incluido el paso por un RabbitMQ real.
+- **16 unitarios** de los validadores (FluentValidation sobre EF Core InMemory).
+- **112 de integración** que levantan la API completa contra un PostgreSQL real en un contenedor (Testcontainers): auth, categorías, productos, movimientos de stock, permisos por rol, aprobación de productos, compras y pedidos de venta, incluido el paso por un RabbitMQ real.
 
 El frontend tiene 5 tests, del código de barras y del nivel de stock: `npm test` dentro de `frontend`.
 
