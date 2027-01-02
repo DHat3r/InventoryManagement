@@ -60,6 +60,7 @@ MapsterConfig.RegisterMappings();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddScoped<IStockService, StockService>();
 builder.Services.AddScoped<IAdminSeedService, AdminSeedService>();
 builder.Services.Configure<AdminSeedOptions>(builder.Configuration.GetSection("AdminSeed"));
 
@@ -286,6 +287,8 @@ app.MapProductEndpoints();
 app.MapProductWorkflowEndpoints();
 app.MapChangeRequestEndpoints();
 app.MapKardexEndpoints();
+app.MapSupplierEndpoints();
+app.MapPurchaseOrderEndpoints();
 app.MapAuthEndpoints();
 app.MapUserEndpoints();
 

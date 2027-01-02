@@ -26,7 +26,8 @@ public static class KardexEndpoints
             CreateStockMovementDto dto,
             IValidator<CreateStockMovementDto> validator,
             InventoryDbContext db,
-            ICurrentUserService currentUser) =>
+            ICurrentUserService currentUser,
+            IStockService stock) =>
         {
             // Autorización según tipo de movimiento
             if (dto.Type == MovementType.Entrada)
@@ -51,81 +52,14 @@ public static class KardexEndpoints
             var validation = await validator.ValidateAsync(dto);
             if (!validation.IsValid) return ValidationProblem(validation);
 
-            var product = await db.Products.FindAsync(id);
-            if (product is null) throw new NotFoundException("Product", id);
+            // El stock se lee y escribe con la fila bloqueada (ver StockService).
+            // Si algo falla antes del commit, al liberar la transacción se deshace todo.
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var movement = await stock.ApplyAsync(id, dto.Type, dto.Quantity, dto.UnitCost, dto.Reason, dto.Reference);
+            await transaction.CommitAsync();
 
-            // Calcular stock anterior y nuevo según tipo de movimiento
-            int previousStock = product.StockQuantity;
-            int newStock;
-            decimal? unitCost = dto.UnitCost;
-
-            switch (dto.Type)
-            {
-                case MovementType.Entrada:
-                    newStock = previousStock + dto.Quantity;
-                    // UnitCost requerido para valoración de entrada
-                    if (!unitCost.HasValue) unitCost = product.Cost;
-                    break;
-
-                case MovementType.Salida:
-                    if (previousStock < dto.Quantity)
-                        throw new BusinessRuleException("STOCK_INSUFICIENTE",
-                            $"Stock insuficiente. Disponible: {previousStock}, Solicitado: {dto.Quantity}");
-                    newStock = previousStock - dto.Quantity;
-                    // Para salidas usamos costo promedio actual si no se provee
-                    unitCost ??= product.Cost;
-                    break;
-
-                case MovementType.Ajuste:
-                    // Ajuste: Quantity positivo = entrada, negativo = salida
-                    // Usamos UnitCost como indicador: si tiene valor = entrada, si no = salida
-                    if (unitCost.HasValue)
-                    {
-                        newStock = previousStock + dto.Quantity;
-                    }
-                    else
-                    {
-                        if (previousStock < dto.Quantity)
-                            throw new BusinessRuleException("STOCK_INSUFICIENTE",
-                                $"Stock insuficiente para ajuste negativo. Disponible: {previousStock}");
-                        newStock = previousStock - dto.Quantity;
-                    }
-                    unitCost ??= product.Cost;
-                    break;
-
-                default:
-                    throw new BusinessRuleException("TIPO_MOVIMIENTO_INVALIDO", "Tipo de movimiento no reconocido");
-            }
-
-            // Crear movimiento en transacción
-            using var transaction = await db.Database.BeginTransactionAsync();
-            try
-            {
-                var movement = dto.Adapt<StockMovement>();
-                movement.ProductId = id;
-                movement.PreviousStock = previousStock;
-                movement.NewStock = newStock;
-                movement.UnitCost = unitCost;
-                movement.UserId = currentUser.UserId; // Auditoría: quién registró el movimiento
-
-                db.StockMovements.Add(movement);
-
-                // Actualizar stock del producto
-                product.StockQuantity = newStock;
-                product.UpdatedAt = DateTime.UtcNow;
-                product.ModifiedBy = currentUser.UserId;
-
-                await db.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                var result = movement.Adapt<StockMovementDto>();
-                return Results.Created($"/api/products/{id}/movements/{movement.Id}", OkResponse(result, "Movimiento registrado"));
-            }
-            catch
-            {
-                await transaction.RollbackAsync();
-                throw;
-            }
+            var result = movement.Adapt<StockMovementDto>();
+            return Results.Created($"/api/products/{id}/movements/{movement.Id}", OkResponse(result, "Movimiento registrado"));
         })
         .RequireAuthorization("RequireCompradorOrInventarioOrAdmin") // Además, cada tipo de movimiento restringe el rol arriba
         .WithName("CreateStockMovement")
