@@ -108,6 +108,29 @@ public class ProductsIntegrationTests : IntegrationTestBase
         }
     }
 
+    [Fact]
+    public async Task GetProducts_SortedByShortage_PutsWhatToRestockFirst()
+    {
+        async Task Create(string name, int stock, int min) =>
+            (await Client.PostAsJsonAsync("/api/products", new CreateProductDto(
+                Name: name, Price: 10m, Cost: 4m, CategoryId: 1, StockQuantity: stock, MinStockLevel: min), JsonOptions))
+            .EnsureSuccessStatusCode();
+
+        await Create("Faltante B sobrado", 100, 5);
+        await Create("Faltante A suficiente", 9, 8);
+        await Create("Faltante C en el mínimo", 5, 5);
+        await Create("Faltante D poco", 4, 6);
+        await Create("Faltante E mucho", 6, 20);
+
+        var result = await Client.GetFromJsonAsync<ApiResponse<PagedResult<ProductListDto>>>(
+            "/api/products?search=Faltante&sortBy=shortage:desc,name", JsonOptions);
+
+        result!.Data!.Data.Select(p => p.Name).Should().Equal(
+            "Faltante E mucho", "Faltante D poco", "Faltante C en el mínimo",
+            "Faltante A suficiente", "Faltante B sobrado");
+        result.Data.Data[0].MinStockLevel.Should().Be(20);
+    }
+
     [Theory]
     [InlineData("taladro buscable")]
     [InlineData("BUSC-77")]

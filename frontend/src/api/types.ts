@@ -51,6 +51,7 @@ export type ProductListItem = {
   sku: string | null
   price: number | null // null si aún no se aprueba o si el rol no ve precios de venta
   stockQuantity: number
+  minStockLevel: number
   approvalStatus: ApprovalStatus
   lifecycle: Lifecycle
   isLowStock: boolean
@@ -63,7 +64,6 @@ export type ProductListItem = {
 export type Product = ProductListItem & {
   description: string | null
   cost: number
-  minStockLevel: number
   unitOfMeasure: string | null
   createdAt: string
   updatedAt: string | null

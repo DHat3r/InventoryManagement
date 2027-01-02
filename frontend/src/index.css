@@ -671,8 +671,22 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
+/* Llena al llegar al stock mínimo */
+.tag-gauge {
+  height: 10px;
+  margin: 8px 0 4px;
+  border: 1px solid currentColor;
+}
+
+.tag-gauge span {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+
 .tag-price {
-  font-weight: 700;
+  font-size: 0.85rem;
+  opacity: 0.8;
 }
 
 .tag-code {
