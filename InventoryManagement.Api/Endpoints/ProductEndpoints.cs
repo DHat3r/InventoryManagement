@@ -51,7 +51,11 @@ public static class ProductEndpoints
                 query = query.Where(p => p.StockQuantity == 0);
 
             if (!string.IsNullOrWhiteSpace(filter.Search))
-                query = query.Where(p => p.Name.Contains(filter.Search!) || (p.SKU != null && p.SKU.Contains(filter.Search!)));
+            {
+                // PostgreSQL distingue mayúsculas: sin ToLower, "casco" no encuentra "Casco"
+                var search = filter.Search.Trim().ToLower();
+                query = query.Where(p => p.Name.ToLower().Contains(search) || (p.SKU != null && p.SKU.ToLower().Contains(search)));
+            }
 
             if (filter.MinPrice.HasValue)
                 query = query.Where(p => p.Price >= filter.MinPrice.Value);
@@ -182,7 +186,7 @@ public static class ProductEndpoints
         .WithOpenApi();
 
         // PUT update
-        products.MapPut("/{id:int}", async (int id, UpdateProductDto dto, IValidator<UpdateProductDto> validator, InventoryDbContext db, ICurrentUserService currentUser) =>
+        products.MapPut("/{id:int}", async (int id, UpdateProductDto dto, IValidator<UpdateProductDto> validator, InventoryDbContext db, ICurrentUserService currentUser, IStockService stock) =>
         {
             // Pasar ID al validador ANTES de validar para unicidad de SKU
             if (validator is UpdateProductValidator upv) upv.SetProductId(id);
@@ -227,8 +231,13 @@ public static class ProductEndpoints
                     OkResponse(requestDto, "Cambio enviado a Admin para aprobación"));
             }
 
-            // Admin, o Inventario sobre su borrador (pendiente o rechazado): se aplica directo
+            // Admin, o Inventario sobre su borrador (pendiente o rechazado): se aplica directo.
+            // Se bloquea antes de calcular la diferencia de stock, para no pisar un movimiento simultáneo
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await LockProductAsync(db, entity);
+            var currentStock = entity.StockQuantity;
             dto.Adapt(entity);
+            entity.StockQuantity = currentStock; // el stock solo cambia con un movimiento en el kardex
             if (isAdmin && dto.Price.HasValue) entity.Price = dto.Price;
             if (entity.ApprovalStatus == ProductApprovalStatus.Rechazado)
             {
@@ -238,6 +247,8 @@ public static class ProductEndpoints
             }
             entity.ModifiedBy = currentUser.UserId;
             await db.SaveChangesAsync();
+            await AdjustStockAsync(stock, entity, dto.StockQuantity, "Edición de producto");
+            await transaction.CommitAsync();
 
             var result = await LoadProductDtoAsync(db, id, currentUser);
             return Results.Ok(OkResponse(result, "Producto actualizado"));
@@ -247,7 +258,7 @@ public static class ProductEndpoints
         .WithOpenApi();
 
         // PATCH stock
-        products.MapPatch("/{id:int}/stock", async (int id, UpdateStockDto dto, IValidator<UpdateStockDto> validator, InventoryDbContext db, ICurrentUserService currentUser) =>
+        products.MapPatch("/{id:int}/stock", async (int id, UpdateStockDto dto, IValidator<UpdateStockDto> validator, InventoryDbContext db, ICurrentUserService currentUser, IStockService stock) =>
         {
             var validation = await validator.ValidateAsync(dto);
             if (!validation.IsValid) return ValidationProblem(validation);
@@ -255,9 +266,10 @@ public static class ProductEndpoints
             var entity = await db.Products.FindAsync(id);
             if (entity is null) throw new NotFoundException("Product", id);
 
-            dto.Adapt(entity);
-            entity.ModifiedBy = currentUser.UserId;
-            await db.SaveChangesAsync();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await LockProductAsync(db, entity);
+            await AdjustStockAsync(stock, entity, dto.Quantity, "Actualización de stock");
+            await transaction.CommitAsync();
 
             var result = await LoadProductDtoAsync(db, id, currentUser);
             return Results.Ok(OkResponse(result, "Stock actualizado"));
@@ -306,12 +318,30 @@ public static class ProductEndpoints
         return dto ?? throw new NotFoundException("ProductChangeRequest", id);
     }
 
+    // Bloquea la fila y vuelve a leerla: el stock cargado antes del bloqueo puede estar viejo
+    private static async Task LockProductAsync(InventoryDbContext db, Product product)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM products WHERE \"Id\" = {product.Id} FOR UPDATE");
+        await db.Entry(product).ReloadAsync();
+    }
+
+    // Fija el stock en la cantidad pedida dejando un Ajuste en el kardex.
+    // En un Ajuste, con unitCost se suma y sin él se resta (ver StockService).
+    private static async Task AdjustStockAsync(IStockService stock, Product product, int quantity, string reason)
+    {
+        var difference = quantity - product.StockQuantity;
+        if (difference == 0) return;
+
+        await stock.ApplyAsync(product.Id, MovementType.Ajuste, Math.Abs(difference),
+            difference > 0 ? product.Cost : null, reason, null);
+    }
+
     private static IResult PriceProblem(string detail)
         => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Precio no permitido", detail: detail);
 
     // El precio de venta (y el margen) es información comercial: Inventario no lo ve,
     // para evitar fugas de datos y que se confunda con el costo. Admin y Contador sí.
-    private static bool CanSeeSalePrice(ICurrentUserService currentUser)
+    internal static bool CanSeeSalePrice(ICurrentUserService currentUser)
         => currentUser.IsInRole(UserRole.Admin, UserRole.Contador);
 
     private static ProductDto HideSalePriceIfNeeded(ProductDto dto, ICurrentUserService currentUser)

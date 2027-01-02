@@ -17,6 +17,7 @@ using InventoryManagement.Api.Validators;
 using InventoryManagement.Api.Mapping;
 using InventoryManagement.Api.Middleware;
 using InventoryManagement.Api.Services;
+using InventoryManagement.Api.Messaging;
 using HealthChecks.UI.Client;
 using InventoryManagement.Api.Endpoints;
 
@@ -63,6 +64,22 @@ builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<IStockService, StockService>();
 builder.Services.AddScoped<IAdminSeedService, AdminSeedService>();
 builder.Services.Configure<AdminSeedOptions>(builder.Configuration.GetSection("AdminSeed"));
+
+// ─── Eventos (outbox) ───
+// Sin RabbitMQ (Messaging:Enabled=false) el publicador llama al manejador dentro de la API
+var messaging = builder.Configuration.GetSection("Messaging");
+builder.Services.Configure<MessagingOptions>(messaging);
+builder.Services.AddScoped<OrderConfirmedHandler>();
+if (messaging.GetValue<bool>("Enabled"))
+{
+    builder.Services.AddSingleton<IEventPublisher, RabbitMqEventPublisher>();
+    builder.Services.AddHostedService<RabbitMqConsumer>();
+}
+else
+{
+    builder.Services.AddSingleton<IEventPublisher, InProcessEventPublisher>();
+}
+builder.Services.AddHostedService<OutboxDispatcher>();
 
 // JWT Bearer
 var jwtSecret = builder.Configuration["Jwt:Secret"] ?? throw new InvalidOperationException("Jwt:Secret no configurado");
@@ -289,6 +306,7 @@ app.MapChangeRequestEndpoints();
 app.MapKardexEndpoints();
 app.MapSupplierEndpoints();
 app.MapPurchaseOrderEndpoints();
+app.MapOrderEndpoints();
 app.MapAuthEndpoints();
 app.MapUserEndpoints();
 

@@ -107,4 +107,20 @@ public class ProductsIntegrationTests : IntegrationTestBase
             }
         }
     }
+
+    [Theory]
+    [InlineData("taladro buscable")]
+    [InlineData("BUSC-77")]
+    [InlineData("busc-77")]
+    public async Task GetProducts_Search_IgnoresCase(string search)
+    {
+        // Puede existir de un caso anterior: la base se comparte entre los casos
+        await Client.PostAsJsonAsync("/api/products", new CreateProductDto(
+            Name: "Taladro Buscable", Price: 10m, Cost: 4m, CategoryId: 1, SKU: "BUSC-77"), JsonOptions);
+
+        var result = await Client.GetFromJsonAsync<ApiResponse<PagedResult<ProductListDto>>>(
+            $"/api/products?search={Uri.EscapeDataString(search)}", JsonOptions);
+
+        result!.Data!.Data.Should().ContainSingle(p => p.Name == "Taladro Buscable");
+    }
 }

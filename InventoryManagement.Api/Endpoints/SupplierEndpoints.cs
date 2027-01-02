@@ -35,9 +35,9 @@ public static class SupplierEndpoints
 
             if (!string.IsNullOrWhiteSpace(filter.Search))
             {
-                var search = filter.Search;
+                var search = filter.Search.Trim().ToLower();
                 var rut = ChileanRut.Normalize(search);
-                query = query.Where(s => s.Name.Contains(search) || (rut != "" && s.Rut.Contains(rut)));
+                query = query.Where(s => s.Name.ToLower().Contains(search) || (rut != "" && s.Rut.Contains(rut)));
             }
 
             var total = await query.CountAsync();
@@ -118,6 +118,20 @@ public static class SupplierEndpoints
         })
         .RequireAuthorization("RequireCompradorOrInventarioOrAdmin")
         .WithName("UpdateSupplier")
+        .WithOpenApi();
+
+        // POST /api/suppliers/{id}/reactivate: deshace la baja
+        suppliers.MapPost("/{id:int}/reactivate", async (int id, InventoryDbContext db) =>
+        {
+            var supplier = await db.Suppliers.FindAsync(id) ?? throw new NotFoundException("Supplier", id);
+            supplier.IsActive = true;
+            supplier.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+
+            return Results.Ok(OkResponse(supplier.Adapt<SupplierDto>(), "Proveedor reactivado"));
+        })
+        .RequireAuthorization("RequireAdmin")
+        .WithName("ReactivateSupplier")
         .WithOpenApi();
 
         // DELETE (soft delete) /api/suppliers/{id}

@@ -2,6 +2,7 @@
 # Usage:
 #   docker-compose up -d                          # Solo PostgreSQL (dev)
 #   docker-compose --profile api up -d            # PostgreSQL + API
+#   docker-compose --profile api --profile messaging up -d  # + RabbitMQ (con MESSAGING_ENABLED=true)
 #   docker-compose -f docker-compose.yml -f docker-compose.override.yml up -d  # Dev con override local
 #
 # Variables en .env (ver .env.example)
@@ -16,7 +17,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (copia .env.example)}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432" # solo desde este equipo
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -52,11 +53,19 @@ services:
       - AdminSeed__RotateOnStartup=${ADMIN_ROTATE_ON_STARTUP:-true}
       - AdminSeed__RunOnStartup=${ADMIN_RUN_ON_STARTUP:-true}
       - Cors__AllowedOrigins=${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173,https://localhost:3000}
+      # Sin RabbitMQ los eventos se procesan dentro de la API
+      - Messaging__Enabled=${MESSAGING_ENABLED:-false}
+      - Messaging__Host=rabbitmq
+      - Messaging__UserName=${RABBITMQ_USER:-inventory}
+      - Messaging__Password=${RABBITMQ_PASSWORD:-}
     ports:
-      - "5263:8080"
+      - "127.0.0.1:5263:8080"
     depends_on:
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+        required: false # solo existe con el perfil messaging
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health/live"]
       interval: 30s
@@ -64,5 +73,25 @@ services:
       start_period: 10s
       retries: 3
 
+  # Sin puertos publicados: solo la API lo alcanza, por la red interna de compose
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    container_name: inventory-rabbitmq
+    hostname: rabbitmq # el broker guarda sus datos bajo este nombre
+    restart: unless-stopped
+    profiles: ["messaging"]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-inventory}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      start_period: 20s
+      retries: 10
+
 volumes:
   postgres_data:
+  rabbitmq_data:

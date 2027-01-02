@@ -160,3 +160,88 @@ export type KardexSummary = {
   totalEntradasValue: number
   totalSalidasValue: number
 }
+
+export type Supplier = {
+  id: number
+  name: string
+  rut: string
+  email: string | null
+  phone: string | null
+  address: string | null
+  isActive: boolean
+  createdAt: string
+  updatedAt: string | null
+}
+
+export type PurchaseOrderStatus = 'Borrador' | 'Enviada' | 'RecibidaParcial' | 'Recibida' | 'Cancelada'
+
+export type PurchaseOrderListItem = {
+  id: number
+  supplierId: number
+  supplierName: string
+  status: PurchaseOrderStatus
+  total: number
+  itemsCount: number
+  createdAt: string
+}
+
+export type PurchaseOrderItem = {
+  productId: number
+  productName: string
+  productSKU: string | null
+  quantity: number
+  receivedQuantity: number
+  unitCost: number
+  subtotal: number
+}
+
+export type PurchaseOrder = {
+  id: number
+  supplierId: number
+  supplierName: string
+  status: PurchaseOrderStatus
+  notes: string | null
+  createdBy: number | null
+  createdAt: string
+  sentAt: string | null
+  updatedAt: string | null
+  total: number
+  items: PurchaseOrderItem[]
+}
+
+export type OrderStatus = 'Borrador' | 'EnProceso' | 'Confirmado' | 'SinStock' | 'Despachado' | 'Cancelado'
+
+// total, unitPrice y subtotal llegan en null para los roles que no ven precios de venta
+export type OrderListItem = {
+  id: number
+  customerName: string
+  status: OrderStatus
+  total: number | null
+  itemsCount: number
+  createdAt: string
+}
+
+export type OrderItem = {
+  productId: number
+  productName: string
+  productSKU: string | null
+  quantity: number
+  unitPrice: number | null
+  subtotal: number | null
+}
+
+export type Order = {
+  id: number
+  customerName: string
+  customerEmail: string | null
+  status: OrderStatus
+  statusReason: string | null
+  notes: string | null
+  createdBy: number | null
+  createdAt: string
+  confirmedAt: string | null
+  dispatchedAt: string | null
+  updatedAt: string | null
+  total: number | null
+  items: OrderItem[]
+}

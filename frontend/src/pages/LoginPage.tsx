@@ -13,7 +13,7 @@ export default function LoginPage() {
 
   // Con sesión iniciada (también tras login exitoso) se va a la app.
   if (user) {
-    return <Navigate to="/productos" replace />
+    return <Navigate to="/" replace />
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
