@@ -34,6 +34,7 @@
 **Qué se hizo**
 - Compras con recepción parcial, pedidos con su avance, proveedores y menú según el rol.
 - Productos como etiquetas colgantes con código de barras; la etiqueta completa se pone amarilla si hay que reponer.
+- La lista parte por lo que más falta para llegar al mínimo (`sortBy=shortage:desc`) y cada etiqueta dice cuántas unidades faltan.
 - La búsqueda de productos y proveedores ya no distingue mayúsculas.
 
 **Verificación**
@@ -42,6 +43,8 @@
 
 **Decisiones**
 - El código de barras se dibuja a un píxel por módulo: estirado al ancho de la etiqueta, las barras se deforman y no se lee.
+- El panel es de uso interno: la etiqueta destaca el stock y deja el precio de venta como dato secundario.
+- Un producto retirado o descontinuado no se marca para reponer.
 
 **Qué sigue**
 - El Comprador puede crear órdenes de compra, pero no ve productos, así que no puede agregar líneas. Falta decidir si se le muestra el nombre y el SKU.

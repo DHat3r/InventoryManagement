@@ -38,6 +38,7 @@ public record ProductListDto(
     string? SKU,
     decimal? Price, // null si aún no se aprueba, o para quien no ve el precio de venta
     int StockQuantity,
+    int MinStockLevel,
     ProductApprovalStatus ApprovalStatus,
     ProductLifecycle Lifecycle,
     bool IsLowStock,
@@ -114,6 +115,6 @@ public record ProductFilterDto(
     DateTime? CreatedAtTo = null,
     DateTime? UpdatedAtFrom = null,
     DateTime? UpdatedAtTo = null,
-    string? SortBy = null, // name, price, stock, createdAt, updatedAt (multi: "price:desc,name:asc")
+    string? SortBy = null, // name, price, stock, shortage, createdAt, updatedAt (multi: "price:desc,name:asc")
     bool SortDesc = false
 );
