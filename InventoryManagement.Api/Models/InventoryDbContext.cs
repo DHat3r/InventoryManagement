@@ -22,6 +22,10 @@ public class InventoryDbContext : DbContext
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
     public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -243,6 +247,58 @@ public class InventoryDbContext : DbContext
                   .WithMany()
                   .HasForeignKey(e => e.ProductId)
                   .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Order configuration (pedidos de venta)
+        modelBuilder.Entity<Order>(entity =>
+        {
+            entity.ToTable("orders");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.CustomerName).HasMaxLength(200).IsRequired();
+            entity.Property(e => e.CustomerEmail).HasMaxLength(254);
+            entity.Property(e => e.Status).HasConversion<byte>().IsRequired();
+            entity.Property(e => e.StatusReason).HasMaxLength(1000);
+            entity.Property(e => e.Notes).HasMaxLength(500);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+            entity.HasIndex(e => e.Status);
+        });
+
+        modelBuilder.Entity<OrderItem>(entity =>
+        {
+            entity.ToTable("order_items", t => t.HasCheckConstraint("CK_order_items_quantity", "\"Quantity\" > 0"));
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UnitPrice).HasColumnType("decimal(18,2)");
+
+            entity.HasIndex(e => new { e.OrderId, e.ProductId }).IsUnique();
+
+            entity.HasOne(e => e.Order)
+                  .WithMany(o => o.Items)
+                  .HasForeignKey(e => e.OrderId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Product)
+                  .WithMany()
+                  .HasForeignKey(e => e.ProductId)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Outbox y mensajes ya procesados (eventos)
+        modelBuilder.Entity<OutboxMessage>(entity =>
+        {
+            entity.ToTable("outbox_messages");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Type).HasMaxLength(100).IsRequired();
+            entity.Property(e => e.Payload).HasColumnType("jsonb").IsRequired();
+
+            // El despachador solo mira los pendientes
+            entity.HasIndex(e => e.NextAttemptAt).HasFilter("\"PublishedAt\" IS NULL");
+        });
+
+        modelBuilder.Entity<ProcessedMessage>(entity =>
+        {
+            entity.ToTable("processed_messages");
+            entity.HasKey(e => new { e.MessageId, e.Consumer });
+            entity.Property(e => e.Consumer).HasMaxLength(100);
         });
 
         // Seed data

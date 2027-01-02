@@ -11,9 +11,10 @@ public interface IStockService
 {
     /// <summary>
     /// Registra el movimiento y actualiza el stock. Exige una transacción abierta por quien llama.
+    /// <paramref name="userId"/> es para procesos en segundo plano, donde no hay usuario de la petición.
     /// </summary>
     Task<StockMovement> ApplyAsync(int productId, MovementType type, int quantity, decimal? unitCost,
-        string? reason, string? reference, CancellationToken ct = default);
+        string? reason, string? reference, int? userId = null, CancellationToken ct = default);
 }
 
 public class StockService : IStockService
@@ -28,7 +29,7 @@ public class StockService : IStockService
     }
 
     public async Task<StockMovement> ApplyAsync(int productId, MovementType type, int quantity, decimal? unitCost,
-        string? reason, string? reference, CancellationToken ct = default)
+        string? reason, string? reference, int? userId = null, CancellationToken ct = default)
     {
         // Sin transacción el bloqueo FOR UPDATE se soltaría apenas termina el SELECT
         if (_db.Database.CurrentTransaction is null)
@@ -87,6 +88,7 @@ public class StockService : IStockService
                 throw new BusinessRuleException("TIPO_MOVIMIENTO_INVALIDO", "Tipo de movimiento no reconocido");
         }
 
+        var author = userId ?? _currentUser.UserId;
         var movement = new StockMovement
         {
             ProductId = productId,
@@ -98,14 +100,14 @@ public class StockService : IStockService
             UnitCost = unitCost,
             PreviousStock = previousStock,
             NewStock = newStock,
-            UserId = _currentUser.UserId // Auditoría: quién registró el movimiento
+            UserId = author // Auditoría: quién registró el movimiento
         };
         _db.StockMovements.Add(movement);
 
         // Actualizar stock del producto
         product.StockQuantity = newStock;
         product.UpdatedAt = DateTime.UtcNow;
-        product.ModifiedBy = _currentUser.UserId;
+        product.ModifiedBy = author;
 
         await _db.SaveChangesAsync(ct);
         return movement;

@@ -3,6 +3,8 @@ import { Link } from 'react-router'
 import { ApiError, apiFetch } from '../api/client'
 import type { PagedResult, ProductListItem } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import Barcode from '../components/Barcode'
+import Pagination from '../components/Pagination'
 import ProductStatusBadge from '../components/ProductStatusBadge'
 import { formatMoney } from '../utils/format'
 
@@ -14,7 +16,6 @@ export default function ProductsPage() {
   // El precio de venta es información comercial: Inventario no lo ve (evita fugas y confusiones con el costo)
   const canSeeSalePrice = user?.role === 'Admin' || user?.role === 'Contador'
   const canEditCatalog = user?.role === 'Admin' || user?.role === 'Inventario'
-  const columnCount = canSeeSalePrice ? 7 : 6
   const [searchText, setSearchText] = useState('')
   const [search, setSearch] = useState('')
   const [lowStockOnly, setLowStockOnly] = useState(false)
@@ -62,14 +63,21 @@ export default function ProductsPage() {
 
   return (
     <>
-      <h1>Productos</h1>
-      <p className="muted">Catálogo y niveles de stock</p>
+      <div className="page-head">
+        <h1>Productos</h1>
+        {canEditCatalog && (
+          <Link to="/productos/nuevo" className="btn">
+            Nuevo producto
+          </Link>
+        )}
+      </div>
 
       <div className="toolbar">
         <input
           className="input"
           type="search"
-          placeholder="Buscar por nombre o SKU"
+          aria-label="Buscar producto"
+          placeholder="Buscar por nombre o SKU, o escanear la etiqueta"
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
         />
@@ -96,86 +104,32 @@ export default function ProductsPage() {
           Solo sin stock
         </label>
         <span className="muted">{result ? `${result.totalCount} productos` : ''}</span>
-        {canEditCatalog && (
-          <Link to="/productos/nuevo" className="btn">
-            Nuevo producto
-          </Link>
-        )}
       </div>
 
       {error && <div className="alert-error">{error}</div>}
 
-      <div className="card">
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>SKU</th>
-                <th>Nombre</th>
-                <th>Categoría</th>
-                {canSeeSalePrice && <th className="num">Precio</th>}
-                <th className="num">Stock</th>
-                <th>Estado</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading && (
-                <tr>
-                  <td colSpan={columnCount} className="muted">
-                    Cargando...
-                  </td>
-                </tr>
-              )}
-              {!loading && !error && products.length === 0 && (
-                <tr>
-                  <td colSpan={columnCount} className="muted">
-                    No hay productos que coincidan
-                  </td>
-                </tr>
-              )}
-              {!loading &&
-                products.map((product) => (
-                  <ProductRow
-                    key={product.id}
-                    product={product}
-                    canSeeSalePrice={canSeeSalePrice}
-                    canEditCatalog={canEditCatalog}
-                  />
-                ))}
-            </tbody>
-          </table>
-        </div>
+      {loading && <p className="muted">Cargando...</p>}
+      {!loading && !error && products.length === 0 && <p>No hay productos que coincidan</p>}
+      {!loading && products.length > 0 && (
+        <ul className="tags">
+          {products.map((product) => (
+            <ProductTag
+              key={product.id}
+              product={product}
+              canSeeSalePrice={canSeeSalePrice}
+              canEditCatalog={canEditCatalog}
+            />
+          ))}
+        </ul>
+      )}
 
-        {result && (
-          <div className="pagination">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={!result.hasPreviousPage}
-              onClick={() => setPage(page - 1)}
-            >
-              Anterior
-            </button>
-            <span className="muted">
-              Página {page} de {Math.max(result.totalPages, 1)}
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={!result.hasNextPage}
-              onClick={() => setPage(page + 1)}
-            >
-              Siguiente
-            </button>
-          </div>
-        )}
-      </div>
+      {result && <Pagination result={result} onChange={setPage} />}
     </>
   )
 }
 
-function ProductRow({
+// Etiqueta colgante: el color de la etiqueta completa dice si hay que reponer.
+function ProductTag({
   product,
   canSeeSalePrice,
   canEditCatalog,
@@ -184,32 +138,37 @@ function ProductRow({
   canSeeSalePrice: boolean
   canEditCatalog: boolean
 }) {
+  const level = product.isOutOfStock ? 'tag-empty' : product.isLowStock ? 'tag-low' : ''
   return (
-    <tr>
-      <td>{product.sku ?? '—'}</td>
-      <td>{product.name}</td>
-      <td>{product.category.name}</td>
+    <li className={`tag ${level}`}>
+      <p className="tag-category">{product.category.name}</p>
+      <h2>{product.name}</h2>
+      <p className="tag-stock">
+        <strong>{product.stockQuantity.toLocaleString('es-CL')}</strong> en stock
+      </p>
       {canSeeSalePrice && (
-        <td className="num">{product.price === null ? '—' : formatMoney(product.price)}</td>
+        <p className="tag-price">{product.price === null ? 'Sin precio' : formatMoney(product.price)}</p>
       )}
-      <td className="num">{product.stockQuantity}</td>
-      <td>
+      <div>
         <ProductStatusBadge product={product} />
-      </td>
-      <td>
-        <Link to={`/productos/${product.id}/kardex`} className="btn btn-secondary">
+      </div>
+      {product.sku && (
+        <div className="tag-code">
+          <Barcode value={product.sku} />
+          <span>{product.sku}</span>
+        </div>
+      )}
+      <div className="tag-actions">
+        <Link to={`/productos/${product.id}/kardex`} aria-label={`Ver kardex de ${product.name}`}>
           Ver kardex
         </Link>
         {canEditCatalog && (
-          <>
-            {' '}
-            <Link to={`/productos/${product.id}/editar`} className="btn btn-secondary">
-              Editar
-            </Link>
-          </>
+          <Link to={`/productos/${product.id}/editar`} aria-label={`Editar ${product.name}`}>
+            Editar
+          </Link>
         )}
-      </td>
-    </tr>
+      </div>
+    </li>
   )
 }
 

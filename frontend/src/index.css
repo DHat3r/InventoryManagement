@@ -1,12 +1,15 @@
 /*
  * Tema global de InventoryManagement: bodega y señalética.
+ * Las formas salen de la etiqueta colgante de un producto: esquina cortada, perforación y código
+ * de barras. Nada lleva borde fino: las piezas se separan por color de fondo.
  * Pizarra fría de fondo, tinta azul marino y el amarillo de las marcas de piso
  * de una bodega como único acento. El modo oscuro solo redefine las variables.
  *
  * Clases reutilizables:
  *   .container          contenedor principal centrado (máx. 1180px)
  *   .header             barra superior (con franja de señalética)
- *   .card               tarjeta con fondo, borde y padding
+ *   .card               hoja con la esquina cortada
+ *   .tags, .tag         etiquetas de producto (con .tag-low y .tag-empty)
  *   .btn                botón principal
  *   .btn-secondary      botón secundario
  *   .btn-block          botón de ancho completo
@@ -21,6 +24,15 @@
  *   .pagination         controles de paginación
  *   .grid-stats         rejilla de cifras .stat (con .stat-label y .stat-value), estilo etiqueta de caja
  *   .muted              texto secundario
+ *   .nav                enlaces de sección en la barra superior
+ *   .page-head          título de página con su acción a la derecha
+ *   .stack              bloques apilados con separación uniforme
+ *   .form-grid          campos en columnas que se apilan en pantallas angostas
+ *   .step-track         avance de una orden o pedido como marca de piso (componente StepTrack)
+ *   .picker             buscador de producto con lista desplegable (componente ProductPicker)
+ *   .input-num          campo numérico angosto para usar dentro de una tabla
+ *   .facts              pares dato/valor del detalle
+ *   .sr-only            texto solo para lectores de pantalla
  *   .auth-page          pantalla de login centrada
  */
 
@@ -42,7 +54,9 @@
   --danger-text: #a4271c;
   --warning-bg: #fdf0c4;
   --warning-text: #7a5800;
-  --radius: 10px;
+  --band: #16222e;
+  --band-text: #ffffff;
+  --cut: 20px;
 
   color-scheme: light;
 }
@@ -51,8 +65,9 @@
   :root {
     --bg: #10171e;
     --surface: #17212b;
-    --surface-2: #1f2b37;
-    --border: #2b3946;
+    --surface-2: #223140;
+    --border: #3a4b5b;
+    --band: #070c11;
     --text: #e6ecf1;
     --text-muted: #93a2b0;
     --primary: #f2b705;
@@ -132,10 +147,9 @@ a {
 }
 
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 22px;
+  /* El corte es un degradado y no clip-path, que recortaría la lista del buscador de productos. */
+  background: linear-gradient(225deg, transparent calc(var(--cut) * 0.71), var(--surface) 0);
+  padding: 24px;
 }
 
 /* Botones */
@@ -217,13 +231,9 @@ a {
 /* Tablas */
 
 .table-wrap {
+  /* Ancla el texto .sr-only: sin esto, ensancha la página en el teléfono. */
+  position: relative;
   overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.card .table-wrap {
-  margin: 0 -1px;
 }
 
 .table {
@@ -235,25 +245,24 @@ a {
 
 .table th,
 .table td {
-  padding: 11px 14px;
+  padding: 13px 16px;
   text-align: left;
-  border-bottom: 1px solid var(--border);
 }
 
-.table tbody tr:last-child td {
-  border-bottom: 0;
+.table tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
 }
 
 .table thead th {
-  background: var(--surface-2);
-  color: var(--text-muted);
-  font-size: 0.8rem;
+  background: var(--band);
+  color: var(--band-text);
+  font-size: 0.85rem;
   font-weight: 700;
   white-space: nowrap;
 }
 
 .table tbody tr:hover {
-  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
 }
 
 .table .num {
@@ -327,7 +336,7 @@ a {
   margin-top: 16px;
 }
 
-/* Cifras con aspecto de etiqueta de caja: borde izquierdo amarillo y número grande. */
+/* Cifras */
 
 .grid-stats {
   display: grid;
@@ -338,10 +347,7 @@ a {
 
 .stat {
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-left: 5px solid var(--accent);
-  border-radius: 4px;
-  padding: 14px 16px;
+  padding: 16px;
 }
 
 .stat-label {
@@ -372,15 +378,26 @@ a {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 14px 20px 12px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  padding: 10px 20px 15px;
+  background: var(--band);
+  color: var(--band-text);
 }
 
-.header::before {
+.header .btn-secondary {
+  border-color: rgb(255 255 255 / 0.4);
+  background: transparent;
+  color: inherit;
+}
+
+.header .btn-secondary:hover {
+  border-color: #fff;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.header::after {
   content: '';
   position: absolute;
-  inset: 0 0 auto;
+  inset: auto 0 0;
   height: 5px;
   background: repeating-linear-gradient(-45deg, var(--accent) 0 12px, #16222e 12px 24px);
 }
@@ -401,7 +418,6 @@ a {
   font-size: 1.1rem;
   font-weight: 800;
   font-stretch: 85%;
-  color: var(--text);
 }
 
 .brand-mark {
@@ -415,26 +431,329 @@ a {
 }
 
 .nav-link {
-  padding: 6px 10px;
-  color: var(--text-muted);
+  padding: 9px 12px;
   font-weight: 600;
   text-decoration: none;
-  border-radius: 6px;
 }
 
 .nav-link:hover {
-  color: var(--text);
-  background: var(--surface-2);
+  background: rgb(255 255 255 / 0.14);
 }
 
 .nav-link.active {
-  color: var(--text);
-  box-shadow: inset 0 -3px 0 var(--accent);
-  border-radius: 6px 6px 0 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
 }
 
-.user-name {
+.user {
+  display: grid;
   font-weight: 600;
+  line-height: 1.25;
+}
+
+.user small {
+  color: var(--accent);
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* Páginas de compras, pedidos y proveedores */
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+
+.page-head h1 {
+  margin: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.stack > * {
+  min-width: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.stack .toolbar,
+.stack .field {
+  margin-bottom: 0;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.form-grid .field {
+  margin: 0;
+}
+
+.toolbar > .input {
+  flex: 1 1 220px;
+  width: auto;
+}
+
+.toolbar > .select {
+  width: auto;
+  max-width: 100%;
+}
+
+.input-num {
+  width: 8rem;
+  text-align: right;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 4px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.facts > div {
+  padding: 12px 16px;
+  background: var(--surface);
+}
+
+.facts dt {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Avance como flechas pintadas en el piso: amarillas las cumplidas y la actual */
+
+.step-track {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step-track li {
+  display: grid;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  min-height: 48px;
+  margin-right: -12px;
+  padding: 6px 18px 6px 28px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%, 14px 50%);
+  overflow-wrap: anywhere;
+}
+
+.step-track li:first-child {
+  padding-left: 16px;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%);
+}
+
+.step-track li:last-child {
+  margin-right: 0;
+}
+
+.step-track li.done {
+  background: color-mix(in srgb, var(--accent) 45%, var(--surface));
+  color: var(--text);
+}
+
+.step-track li[aria-current='step'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 800;
+}
+
+/* Etiquetas colgantes de producto */
+
+.tags {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 22px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag {
+  --tag: var(--surface);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 44px 18px 16px;
+  background: var(--tag);
+  clip-path: polygon(26px 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%, 0 26px);
+}
+
+/* La perforación deja ver el fondo de la página */
+.tag::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 0 0 4px var(--border);
+  transform: translateX(-50%);
+}
+
+.tag-low {
+  --tag: var(--accent);
+  color: var(--accent-ink);
+}
+
+.tag-empty {
+  --tag: var(--band);
+  color: var(--band-text);
+}
+
+.tag p,
+.tag h2 {
+  margin: 0;
+}
+
+.tag-category {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.tag h2 {
+  min-height: 2.4em;
+  color: inherit;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.tag-stock strong {
+  font-size: 2.6rem;
+  font-stretch: 80%;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-price {
+  font-weight: 700;
+}
+
+.tag-code {
+  margin-top: auto;
+  margin-inline: -8px;
+  padding: 6px 0 2px;
+  background: #fff;
+  color: #16222e;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.barcode {
+  /* El ancho lo fija el componente: un píxel por módulo. Estirado, las barras se deforman. */
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+  fill: #000;
+}
+
+.tag-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.tag-actions a {
+  flex: 1;
+  padding: 10px 6px;
+  background: var(--band);
+  color: var(--band-text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.tag-actions a:hover {
+  text-decoration: underline;
+}
+
+/* Recortada por la etiqueta, una línea de foco exterior no se vería */
+.tag-actions a:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -5px;
+}
+
+.tag-empty .tag-actions a {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Buscador de producto */
+
+.picker {
+  position: relative;
+}
+
+.picker ul {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: 5;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--text-muted);
+  border-radius: 6px;
+}
+
+.picker li {
+  padding: 8px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.picker li[aria-selected='true'] {
+  background: var(--surface-2);
+  box-shadow: inset 4px 0 0 var(--accent);
 }
 
 /* Login */
@@ -477,6 +796,20 @@ a {
   }
 
   .header {
-    position: static;
+    position: relative;
+  }
+
+  /* Cuatro flechas no caben a lo ancho: el avance baja como una lista */
+  .step-track {
+    flex-direction: column;
+  }
+
+  .step-track li,
+  .step-track li:first-child {
+    flex: none;
+    min-height: 38px;
+    margin-right: 0;
+    padding: 6px 16px;
+    clip-path: none;
   }
 }

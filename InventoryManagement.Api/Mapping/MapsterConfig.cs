@@ -120,23 +120,6 @@ public static class MapsterConfig
             .Ignore(nameof(Product.Price)) // null = "no cambiar": lo resuelve el endpoint
             .Ignore(dest => dest.Category);
 
-        // UpdateStockDto -> Product (parcial)
-        TypeAdapterConfig<UpdateStockDto, Product>
-            .NewConfig()
-            .Map(dest => dest.StockQuantity, src => src.Quantity)
-            .Map(dest => dest.UpdatedAt, _ => DateTime.UtcNow)
-            .Ignore(dest => dest.Id)
-            .Ignore(dest => dest.Name)
-            .Ignore(dest => dest.SKU!)
-            .Ignore(dest => dest.Description!)
-            .Ignore(nameof(Product.Price))
-            .Ignore(dest => dest.Cost)
-            .Ignore(dest => dest.MinStockLevel)
-            .Ignore(dest => dest.UnitOfMeasure!)
-            .Ignore(dest => dest.CategoryId)
-            .Ignore(dest => dest.CreatedAt)
-            .Ignore(dest => dest.Category);
-
         // StockMovement -> StockMovementDto (completo)
         TypeAdapterConfig<StockMovement, StockMovementDto>
             .NewConfig()
